@@ -1,98 +1,24 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { timingSafeEqual } from "node:crypto";
-
-Deno.serve(async (req) => {
-  if (req.method !== "POST") {
-    return new Response("Method not allowed", {
-      status: 405
-    });
-  }
-
-  const supplied = req.headers.get(
-    "x-breathe-cron-secret"
-  );
-
-  if (!supplied || supplied.length !== 64) {
-    return new Response("Unauthorized", {
-      status: 401
-    });
-  }
-
+Deno.serve(async req => {
+  const supplied=req.headers.get('x-breathe-cron-secret')||'';
+  if(req.method!=='POST'||!/^[a-f0-9]{64}$/.test(supplied))return new Response('Unauthorized',{status:401});
+  const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
   try {
-    const db = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
-      }
-    );
-
-    let { data: keys, error } =
-      await db.rpc("breathe_get_push_keys");
-
-    if (error) throw error;
-
-    const expected = keys?.breathe_push_cron_secret;
-    const encoder = new TextEncoder();
-
-    if (
-      typeof expected !== "string" ||
-      encoder.encode(expected).length !==
-        encoder.encode(supplied).length ||
-      !timingSafeEqual(
-        encoder.encode(expected),
-        encoder.encode(supplied)
-      )
-    ) {
-      return new Response("Unauthorized", {
-        status: 401
-      });
+    const {data:k,error}=await db.rpc('breathe_get_push_keys');if(error)throw error;
+    const enc=new TextEncoder(), expected=enc.encode(k?.breathe_push_cron_secret||'');
+    if(expected.length!==64||!timingSafeEqual(expected,enc.encode(supplied)))return new Response('Unauthorized',{status:401});
+    webpush.setVapidDetails('https://imlouili-wq.github.io/breathe/',k.breathe_vapid_public,k.breathe_vapid_private);
+    const {data:jobs,error:jobError}=await db.rpc('breathe_claim_due');if(jobError)throw jobError;
+    const messages=['Как насчёт нескольких минут только для себя?','Среди всех дел вспомни о себе.','Маленькая пауза — тоже забота.','Можно просто немного подышать.','Твоё время. Без спешки.'];
+    let sent=0,failed=0;
+    for(const j of jobs||[]){
+      try {
+        const u=new URL(j.endpoint);if(u.protocol!=='https:'||u.port||u.username||u.password||!(u.hostname==='web.push.apple.com'||u.hostname.endsWith('.push.apple.com')||u.hostname==='fcm.googleapis.com'||u.hostname==='updates.push.services.mozilla.com'))throw new Error('Unsupported endpoint');
+        await webpush.sendNotification({endpoint:j.endpoint,keys:{p256dh:j.p256dh,auth:j.auth_key}},JSON.stringify({body:messages[Math.floor(Math.random()*messages.length)],tag:j.delivery_id}),{TTL:300,timeout:5000});sent++;
+      }catch(e){failed++;if([404,410].includes(e?.statusCode))await db.from('push_subscriptions').update({enabled:false}).eq('id',j.subscription_id)}
     }
-
-    if (!keys?.breathe_vapid_public) {
-      const pair = webpush.generateVAPIDKeys();
-
-      const saved = await db.rpc(
-        "breathe_save_vapid",
-        {
-          p_public: pair.publicKey,
-          p_private: pair.privateKey
-        }
-      );
-
-      if (saved.error) throw saved.error;
-
-      const result = await db.rpc(
-        "breathe_get_push_keys"
-      );
-
-      if (result.error) throw result.error;
-      keys = result.data;
-    }
-
-    if (
-      !keys?.breathe_vapid_public ||
-      !keys?.breathe_vapid_private
-    ) {
-      throw new Error("Missing VAPID keys");
-    }
-
-    return Response.json({
-      success: true,
-      publicKey: keys.breathe_vapid_public
-    });
-
-  } catch {
-    return Response.json(
-      {
-        success: false,
-        error: "Initialization failed"
-      },
-      { status: 500 }
-    );
-  }
+    return Response.json({sent,failed});
+  }catch{return Response.json({error:'Push processing failed'},{status:500})}
 });
