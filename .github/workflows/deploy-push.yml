@@ -23,5 +23,6 @@ jobs:
       - name: Deploy push function
         run: |
           supabase functions deploy breathe-push \
-            --project-ref hcikjnijoslxwjtnpxiy \
-            --use-api
+            --remote=hcikjnijoslxwjtnpxiy \
+            --use-api \
+            --yes
