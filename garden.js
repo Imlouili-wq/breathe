@@ -12,7 +12,7 @@ function renderGarden(){
  if(loadingGlass96)return;
  loadingGlass96=true;
  const host=$('glass96'),script=document.createElement('script');
- script.src='./garden3d.js?v=096';
+ script.src='./garden3d.js?v=097';
  script.onload=()=>{loadingGlass96=false;loadedGlass96=true;window.dispatchEvent(new Event('garden96show'))};
  script.onerror=()=>{
   loadingGlass96=false;script.remove();
@@ -26,4 +26,4 @@ function renderGarden(){
 new MutationObserver(renderGarden).observe($('garden'),{attributes:true,attributeFilter:['hidden']});
 if(window.ResizeObserver&&document.querySelector('nav'))new ResizeObserver(renderGarden).observe(document.querySelector('nav'));
 renderGarden();
-const backupKeys=['breatheGarden96','flightCompleted','messages','logs','quiet','sound-v3','soundType','volume','remind','bgChoice','orbChoice','gardenUnlocked','gardenDays','gardenPositions','gardenLight','breathingCompanion','breathingAtmosphere'];$('backup').onclick=()=>{let data={};backupKeys.forEach(k=>data[k]=read(k,null));let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='breathe-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};$('restore').onchange=async()=>{try{let data=JSON.parse(await $('restore').files[0].text());if(!data||typeof data!=='object'||!Array.isArray(data.logs)||!Array.isArray(data.messages))throw Error();if(confirm('Заменить текущий прогресс резервной копией?')){if(!data.breatheGarden96)localStorage.removeItem('breatheGarden96');backupKeys.forEach(k=>{if(data[k]!=null)write(k,data[k])});location.reload()}}catch{alert('Не удалось открыть резервную копию.')}};
+const backupKeys=['breatheGarden97','breatheGarden96','flightCompleted','messages','logs','quiet','sound-v3','soundType','volume','remind','bgChoice','orbChoice','gardenUnlocked','gardenDays','gardenPositions','gardenLight','breathingCompanion','breathingAtmosphere'];$('backup').onclick=()=>{let data={};backupKeys.forEach(k=>data[k]=read(k,null));let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='breathe-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};$('restore').onchange=async()=>{try{let data=JSON.parse(await $('restore').files[0].text());if(!data||typeof data!=='object'||!Array.isArray(data.logs)||!Array.isArray(data.messages))throw Error();if(confirm('Заменить текущий прогресс резервной копией?')){if(!data.breatheGarden97)localStorage.removeItem('breatheGarden97');if(!data.breatheGarden96)localStorage.removeItem('breatheGarden96');backupKeys.forEach(k=>{if(data[k]!=null)write(k,data[k])});window.breatheRestoring97=true;location.reload()}}catch{alert('Не удалось открыть резервную копию.')}};
